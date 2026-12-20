@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Compare or apply the managed settings for jfmercer/agents."""
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+POLICY = Path(__file__).resolve().parents[1] / ".github/repository.json"
+ENDPOINT = "repos/jfmercer/agents"
+FLAGS = {
+    "allow_merge_commit", "allow_squash_merge", "allow_rebase_merge",
+    "allow_auto_merge", "delete_branch_on_merge", "has_issues",
+    "has_projects", "has_wiki", "has_discussions",
+}
+OPTIONS = {
+    "squash_merge_commit_title": ("PR_TITLE", "COMMIT_OR_PR_TITLE"),
+    "squash_merge_commit_message": ("PR_BODY", "COMMIT_MESSAGES", "BLANK"),
+}
+
+
+def load_policy():
+    policy = json.loads(POLICY.read_text())
+    if not isinstance(policy, dict) or policy.keys() != FLAGS | OPTIONS.keys():
+        raise ValueError("Unexpected or missing repository settings")
+    for key in FLAGS:
+        if type(policy[key]) is not bool:
+            raise ValueError(f"Expected a boolean for {key}")
+    for key, choices in OPTIONS.items():
+        if policy[key] not in choices:
+            raise ValueError(f"Invalid value for {key}")
+    if not policy["allow_squash_merge"]:
+        raise ValueError("The master ruleset requires squash merges")
+    return policy
+
+
+def differences(policy):
+    live = json.loads(subprocess.check_output(["gh", "api", ENDPOINT]))
+    missing = policy.keys() - live.keys()
+    if missing:
+        raise ValueError(f"GitHub omitted settings: {sorted(missing)}. Check token permissions.")
+    changes = {}
+    for key, value in policy.items():
+        if live[key] != value:
+            print(f"{key}: {live[key]!r} -> {value!r}", flush=True)
+            changes[key] = value
+    return changes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["check", "apply"])
+    args = parser.parse_args()
+    policy = load_policy()
+    changes = differences(policy)
+    if changes:
+        if args.mode == "check":
+            return 1
+        # GitHub accepts squash commit defaults as a pair.
+        if changes.keys() & OPTIONS.keys():
+            changes.update({key: policy[key] for key in OPTIONS})
+        command = ["gh", "api", ENDPOINT, "--method", "PATCH", "--silent"]
+        for key, value in changes.items():
+            if key in FLAGS:
+                command.extend(["-F", f"{key}={json.dumps(value)}"])
+            else:
+                command.extend(["-f", f"{key}={value}"])
+        subprocess.run(command, check=True)
+        if differences(policy):
+            raise ValueError("Repository settings still differ after applying")
+    print("Repository settings match .github/repository.json")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
