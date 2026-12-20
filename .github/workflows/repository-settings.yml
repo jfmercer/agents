@@ -18,6 +18,13 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/test_repository_settings.py
+      - name: Create read-only repository settings token
+        id: settings
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          client-id: ${{ vars.REPO_SETTINGS_CLIENT_ID }}
+          private-key: ${{ secrets.REPO_SETTINGS_PRIVATE_KEY }}
+          permission-administration: read
       - run: scripts/repository-settings check
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.settings.outputs.token }}

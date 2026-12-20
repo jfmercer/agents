@@ -1,0 +1,15 @@
+query {
+  repository(owner: "jfmercer", name: "agents") {
+    allow_merge_commit: mergeCommitAllowed
+    allow_squash_merge: squashMergeAllowed
+    allow_rebase_merge: rebaseMergeAllowed
+    allow_auto_merge: autoMergeAllowed
+    delete_branch_on_merge: deleteBranchOnMerge
+    squash_merge_commit_title: squashMergeCommitTitle
+    squash_merge_commit_message: squashMergeCommitMessage
+    has_issues: hasIssuesEnabled
+    has_projects: hasProjectsEnabled
+    has_wiki: hasWikiEnabled
+    has_discussions: hasDiscussionsEnabled
+  }
+}

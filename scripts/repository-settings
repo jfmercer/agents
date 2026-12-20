@@ -9,6 +9,7 @@ from pathlib import Path
 
 POLICY = Path(__file__).resolve().parents[1] / ".github/repository.json"
 ENDPOINT = "repos/jfmercer/agents"
+QUERY = Path(__file__).with_suffix(".graphql")
 FLAGS = {
     "allow_merge_commit", "allow_squash_merge", "allow_rebase_merge",
     "allow_auto_merge", "delete_branch_on_merge", "has_issues",
@@ -36,8 +37,14 @@ def load_policy():
 
 
 def differences(policy):
-    live = json.loads(subprocess.check_output(["gh", "api", ENDPOINT]))
-    missing = policy.keys() - live.keys()
+    # REST omits merge settings for read-only installation tokens.
+    response = json.loads(subprocess.check_output([
+        "gh", "api", "graphql", "-f", "query=" + QUERY.read_text(),
+    ]))
+    if response.get("errors"):
+        raise ValueError("GitHub returned GraphQL errors while reading repository settings")
+    live = (response.get("data") or {}).get("repository") or {}
+    missing = {key for key in policy if live.get(key) is None}
     if missing:
         raise ValueError(f"GitHub omitted settings: {sorted(missing)}. Check token permissions.")
     changes = {}
