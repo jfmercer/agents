@@ -17,7 +17,7 @@ class RepositorySettingsTests(unittest.TestCase):
         self.read = patch("subprocess.check_output").start()
         self.write = patch("subprocess.run").start()
         self.addCleanup(patch.stopall)
-        self.read.side_effect = lambda command: json.dumps(self.live)
+        self.read.side_effect = lambda command: json.dumps({"data": {"repository": self.live}})
 
     def invoke(self, mode):
         with patch.object(sys, "argv", [str(SCRIPT), mode]):
@@ -54,6 +54,19 @@ class RepositorySettingsTests(unittest.TestCase):
     def test_hidden_setting_prevents_apply(self):
         del self.live["allow_auto_merge"]
         with self.assertRaisesRegex(ValueError, "omitted"):
+            self.invoke("apply")
+        self.write.assert_not_called()
+
+    def test_null_setting_prevents_apply(self):
+        self.live["allow_merge_commit"] = None
+        with self.assertRaisesRegex(ValueError, "omitted"):
+            self.invoke("apply")
+        self.write.assert_not_called()
+
+    def test_partial_graphql_response_prevents_apply(self):
+        self.read.side_effect = None
+        self.read.return_value = json.dumps({"data": {"repository": self.live}, "errors": [{}]})
+        with self.assertRaisesRegex(ValueError, "GraphQL"):
             self.invoke("apply")
         self.write.assert_not_called()
 
